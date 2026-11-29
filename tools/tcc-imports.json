@@ -19,14 +19,20 @@
   "comctl32.dll": ["InitCommonControlsEx"],
   "gdi32.dll": [
     "BitBlt",
-    "CreateCompatibleBitmap",
+    "CombineRgn",
     "CreateCompatibleDC",
+    "CreateDIBSection",
+    "CreateEllipticRgn",
     "CreateFontW",
     "CreateRoundRectRgn",
     "CreateSolidBrush",
     "DeleteDC",
     "DeleteObject",
+    "GdiFlush",
     "GetStockObject",
+    "IntersectClipRect",
+    "RestoreDC",
+    "SaveDC",
     "SelectObject",
     "SetDCBrushColor",
     "SetBkColor",
@@ -80,9 +86,12 @@
     "DeleteFileW",
     "EnterCriticalSection",
     "ExitProcess",
+    "FileTimeToSystemTime",
     "FindResourceW",
     "FlushFileBuffers",
+    "GetApplicationUserModelId",
     "GetCommandLineW",
+    "GetCurrentApplicationUserModelId",
     "GetCurrentProcessId",
     "GetFileAttributesW",
     "GetLastError",
@@ -98,6 +107,7 @@
     "GlobalMemoryStatusEx",
     "HeapAlloc",
     "HeapFree",
+    "HeapReAlloc",
     "InitializeCriticalSection",
     "LeaveCriticalSection",
     "LoadResource",
@@ -114,6 +124,9 @@
     "SetEvent",
     "SizeofResource",
     "Sleep",
+    "SystemTimeToFileTime",
+    "TzSpecificLocalTimeToSystemTime",
+    "WaitForMultipleObjects",
     "WaitForSingleObject",
     "WriteFile",
     "lstrcatW",
@@ -127,12 +140,20 @@
     "memcmp",
     "memmove",
     "memset",
+    "qsort",
     "wcsrchr"
   ],
   "ole32.dll": [
     "CoCreateInstance",
     "CoInitializeEx",
     "CoUninitialize"
+  ],
+  "pdh.dll": [
+    "PdhAddEnglishCounterW",
+    "PdhCloseQuery",
+    "PdhCollectQueryData",
+    "PdhGetFormattedCounterValue",
+    "PdhOpenQueryW"
   ],
   "shcore.dll": [
     "GetDpiForMonitor",
@@ -141,6 +162,7 @@
   "shell32.dll": [
     "CommandLineToArgvW",
     "SHGetFolderPathW",
+    "ShellExecuteW",
     "Shell_NotifyIconW"
   ],
   "user32.dll": [
@@ -174,6 +196,7 @@
     "GetSysColor",
     "GetSysColorBrush",
     "GetWindowRect",
+    "GetWindowLongPtrW",
     "GetWindowThreadProcessId",
     "InvalidateRect",
     "KillTimer",
@@ -185,6 +208,7 @@
     "MessageBoxW",
     "MonitorFromPoint",
     "MonitorFromWindow",
+    "PeekMessageW",
     "PostMessageW",
     "PostQuitMessage",
     "RegisterClassW",
@@ -199,6 +223,7 @@
     "SetTimer",
     "SetWinEventHook",
     "SetWindowPos",
+    "SetWindowLongPtrW",
     "SetWindowRgn",
     "SetWindowTextW",
     "ShowWindow",
@@ -207,6 +232,7 @@
     "TrackPopupMenu",
     "TranslateMessage",
     "UnhookWinEvent",
+    "UpdateLayeredWindow",
     "UpdateWindow",
     "WindowFromPoint"
   ]

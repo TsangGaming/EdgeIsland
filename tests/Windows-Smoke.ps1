@@ -84,6 +84,11 @@ function Read-Width {
     if (-not [IslandSmoke]::GetWindowRect((Find-Island),[ref]$r)) { return 0 }
     $r.R - $r.L
 }
+function Read-Height {
+    $r = [IslandSmoke+Rect]::new()
+    if (-not [IslandSmoke]::GetWindowRect((Find-Island),[ref]$r)) { return 0 }
+    $r.B - $r.T
+}
 function Move-Outside {
     $y = [IslandSmoke]::GetSystemMetrics(1) - 40
     if (-not [IslandSmoke]::SetCursorPos(24, $y)) { throw 'Cannot move pointer on test desktop' }
@@ -112,6 +117,24 @@ function Click-Panel([int]$X,[int]$Y) {
 function Setting([int]$Offset) {
     $bytes = (Get-ItemProperty -LiteralPath $pref -Name Settings).Settings
     [BitConverter]::ToUInt32($bytes,$Offset)
+}
+function Focus-Setting([int]$Offset) {
+    $bytes = (Get-ItemProperty -LiteralPath $pref -Name FocusSession).FocusSession
+    [BitConverter]::ToUInt32($bytes,$Offset)
+}
+function Send-Digits([int]$Value) {
+    foreach ($digit in $Value.ToString().ToCharArray()) {
+        if (-not [IslandSmoke]::PostMessage((Find-Island),0x102,[IntPtr][int]$digit,[IntPtr]::Zero)) {
+            throw 'Sending inline clock input failed'
+        }
+    }
+}
+function Enter-ClockInput([int]$First, [int]$Second, [bool]$SaveWithButton) {
+    Click-Panel 125 128
+    Send-Digits $First
+    Click-Panel 270 128
+    Send-Digits $Second
+    if ($SaveWithButton) { Click-Panel 330 176 } else { Send-Key 13 }
 }
 function Pull-Capsule([int]$Distance) {
     $h = Find-Island
@@ -234,7 +257,7 @@ try {
     [void][IslandSmoke]::SendMessage((Find-Island),0x20a,[IntPtr](-120 -shl 16),[IntPtr]::Zero)
     Wait-Until { (Read-Width) -ge $expanded * 0.98 } 'Wheel down did not open the capsule'
     Start-Sleep -Milliseconds 250
-    Click-Panel 160 30   # Timer tab.
+    Click-Panel 160 30   # Focus page, Timer tab.
     Click-Panel 60 218   # 5 minutes.
     Click-Panel 140 282
     Wait-Until { (Setting 32) -eq 1 -and (Setting 28) -eq 5 } 'Timer did not start'
@@ -242,7 +265,37 @@ try {
     Wait-Until { (Setting 32) -eq 2 } 'Timer did not pause'
     Click-Panel 300 283
     Wait-Until { (Setting 32) -eq 0 } 'Timer did not reset'
+    Enter-ClockInput 0 1 $false
+    Wait-Until { (Setting 112) -eq 1 } 'The custom countdown lost its seconds'
+    Click-Panel 140 282
+    Wait-Until { (Setting 32) -eq 3 } 'The one-second countdown did not finish'
+    Click-Panel 322 27  # Open notifications.
+    Click-Panel 86 134  # Read the timer notification.
+    Send-Key 27        # Return from notification details.
+    Click-Panel 160 30
+    Click-Panel 194 70
+    Click-Panel 141 282   # Alarm repeats every day.
+    Enter-ClockInput 7 30 $true
+    Wait-Until { (Setting 116) -eq 450 -and (Setting 120) -eq 1 } 'Alarm time or daily repeat was not saved'
+    Click-Panel 300 282
+    Click-Panel 309 70
+    Click-Panel 144 282
+    Click-Panel 144 282
+    Click-Panel 301 282
+    Click-Panel 148 70   # Separate Focus tab.
+    Enter-ClockInput 1 15 $false
+    Wait-Until { (Focus-Setting 0) -eq 75 -and (Setting 112) -eq 1 } 'Focus duration changed the countdown'
+    Click-Panel 140 282
+    Wait-Until { (Focus-Setting 4) -eq 1 } 'Focus did not start'
+    Click-Panel 316 234
+    Wait-Until { (Focus-Setting 0) -eq 375 } 'Adding five minutes did not extend focus'
+    Click-Panel 140 282
+    Wait-Until { (Focus-Setting 4) -eq 2 } 'Focus did not pause'
     Click-Panel 272 28   # Settings tab.
+    Click-Panel 340 300
+    Wait-Until { (Get-ItemPropertyValue $pref CompactMetric) -eq 3 } 'Disk badge was not saved'
+    Click-Panel 280 300
+    Wait-Until { (Get-ItemPropertyValue $pref CompactMetric) -eq 2 } 'RAM did not replace the Disk badge'
     Click-Panel 345 252  # Music clock (on by default).
     Wait-Until { (Get-ItemPropertyValue $pref MediaClock) -eq 0 } 'Clock preference did not switch off'
     $expectedRun = '"' + (Join-Path $installed 'EdgeIsland.exe') + '"'
@@ -256,7 +309,8 @@ try {
     Run-Checked $setupPath @('/quiet','/nolaunch')
     Wait-Until { (Find-Island) -eq [IntPtr]::Zero } 'Upgrade did not close the previous instance'
     if ((Startup-Entry) -ne $expectedRun -or (Get-ItemPropertyValue $pref MediaClock) -ne 0 -or
-        (Get-ItemPropertyValue $pref HoverExpand) -ne 0 -or (Get-ItemPropertyValue $pref Language) -ne 1 -or (Setting 4) -ne 0) {
+        (Get-ItemPropertyValue $pref HoverExpand) -ne 0 -or (Get-ItemPropertyValue $pref Language) -ne 1 -or
+        (Get-ItemPropertyValue $pref CompactMetric) -ne 2 -or (Focus-Setting 4) -ne 2 -or (Setting 4) -ne 0) {
         throw 'Upgrade discarded user preferences'
     }
     $app = Start-Process -FilePath (Join-Path $installed 'EdgeIsland.exe') -PassThru
@@ -265,7 +319,13 @@ try {
     Start-Sleep -Milliseconds 300
     if ((Read-Width) -eq $expanded) { throw 'Relaunch lost the manual interaction setting' }
     Send-Key 13
+    Click-Panel 160 30
+    Click-Panel 148 70
+    Click-Panel 300 282
+    Wait-Until { (Focus-Setting 4) -eq 0 } 'Focus did not end after relaunch'
     Click-Panel 272 28
+    Click-Panel 151 300
+    Wait-Until { (Get-ItemPropertyValue $pref CompactMetric) -eq 0 } 'The compact badge did not turn off'
     Click-Panel 165 151
     Wait-Until { (Get-ItemPropertyValue $pref Language) -eq 0 } 'Relaunch did not restore the Chinese preference'
     Click-Panel 345 252
@@ -298,6 +358,14 @@ try {
     $app = Start-Process -FilePath (Join-Path $installed 'EdgeIsland.exe') -PassThru
     Wait-Until { (Find-Island) -ne [IntPtr]::Zero -and (Read-Width) -gt 10 } 'Legacy profile failed to open'
     if ((Read-Width) -ge $expanded * 0.95) { throw 'Legacy profile was treated as first run' }
+    if ((Read-Height) -le (Read-Width)) { throw 'Right-edge legacy profile did not display a vertical capsule' }
+    $verticalWidth = Read-Width
+    for ($attempt = 0; $attempt -lt 2; $attempt++) {
+        Move-Over
+        Wait-Until { (Read-Width) -ge $expanded * 0.98 } 'Right-edge hover did not open'
+        Move-Outside
+        Wait-Until { (Read-Width) -eq $verticalWidth } 'Right-edge hover did not close'
+    }
     Send-Key 13
     Click-Panel 272 28
     Click-Panel 345 228  # Save Settings after changing the legacy sound preference.
@@ -307,7 +375,7 @@ try {
     if ((Get-ItemPropertyValue $pref MediaClock) -ne 0 -or $null -ne (Startup-Entry)) { throw 'Legacy profile defaults incorrect' }
     Run-Checked (Join-Path $payload 'Uninstall.exe') @('/quiet')
     Wait-Until { -not (Test-Path $installed) -and -not (Test-Path $arp) } 'Standalone uninstaller did not complete'
-    Write-Host 'Setup Wizard, language preferences, upgrade, hover, manual gestures, timer and uninstall passed.'
+    Write-Host 'Setup, language, upgrade, hover, manual gestures, timers, right-edge docking and uninstall passed.'
 }
 finally {
     if ($havePointer) { [void][IslandSmoke]::SetCursorPos($originalPointer.X, $originalPointer.Y) }

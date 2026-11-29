@@ -4,6 +4,23 @@ int bounded(int x, int lo, int hi)
 {
     return x < lo ? lo : x > hi ? hi : x;
 }
+int rounded_coverage(int w, int h, int radius, int x, int y)
+{
+    int dx, dy, i, j, covered = 0, radius_sq = 64 * radius * radius;
+    if (x < 0 || y < 0 || x >= w || y >= h) { return 0; }
+    if (x >= w - radius) { x = w - 1 - x; }
+    if (y >= h - radius) { y = h - 1 - y; }
+    if (x >= radius || y >= radius) { return 255; }
+    dx = 8 * (radius - x);
+    dy = 8 * (radius - y);
+    if ((dx - 1) * (dx - 1) + (dy - 1) * (dy - 1) <= radius_sq) { return 255; }
+    if ((dx - 7) * (dx - 7) + (dy - 7) * (dy - 7) > radius_sq) { return 0; }
+    /* Four evenly spaced samples in each direction give transparent edge pixels. */
+    for (j = dy - 7; j < dy; j += 2) {
+        for (i = dx - 7; i < dx; i += 2) { covered += i * i + j * j <= radius_sq; }
+    }
+    return (covered * 255 + 8) / 16;
+}
 static int distance(int a, int b)
 {
     return a < b ? b - a : a - b;
@@ -97,10 +114,68 @@ int wave_height(unsigned long long ms, int bar)
 }
 void timer_select(Timer *t, int minutes)
 {
+    timer_set_duration(t, bounded(minutes, 1, 180) * 60);
+}
+void timer_set_duration(Timer *t, int seconds)
+{
     t->state = READY;
-    t->minutes = bounded(minutes, 1, 180);
-    t->remaining = t->minutes * 60;
+    t->duration = bounded(seconds, 1, TIMER_MAX_SECONDS);
+    t->minutes = (t->duration + 59) / 60;
+    t->remaining = t->duration;
     t->deadline = 0;
+}
+void timer_edit_duration(Timer *t, int seconds, unsigned long long now)
+{
+    int state = t->state;
+    timer_set_duration(t, seconds);
+    if (state == RUNNING) {
+        timer_toggle(t, now);
+    } else if (state == PAUSED) {
+        t->state = PAUSED;
+    }
+}
+void clock_entry_select(ClockEntry *entry, int field, int value)
+{
+    if (!entry->active) {
+        entry->part[0] = value / 60;
+        entry->part[1] = value % 60;
+        entry->digits[0] = entry->part[0] >= 100 ? 3 : 2;
+        entry->digits[1] = 2;
+        entry->invalid = 0;
+    }
+    entry->active = 1;
+    entry->field = field;
+    entry->replace = 1;
+}
+int clock_entry_digit(ClockEntry *entry, int digit, int alarm)
+{
+    int field = entry->field, limit = alarm || field == 1 ? 2 : 3;
+    if (entry->replace) { clock_entry_erase(entry, 1); }
+    if (entry->digits[field] == limit) { return 0; }
+    entry->part[field] = entry->part[field] * 10 + digit;
+    ++entry->digits[field];
+    entry->invalid = 0;
+    return 1;
+}
+void clock_entry_erase(ClockEntry *entry, int all)
+{
+    int field = entry->field;
+    if (all || entry->replace) {
+        entry->part[field] = entry->digits[field] = 0;
+    } else if (entry->digits[field]) {
+        entry->part[field] /= 10;
+        --entry->digits[field];
+    }
+    entry->replace = entry->invalid = 0;
+}
+int clock_entry_value(const ClockEntry *entry, int alarm)
+{
+    int total = entry->part[0] * 60 + entry->part[1];
+    if (!entry->digits[0] || !entry->digits[1] || entry->part[1] > 59 ||
+        (alarm ? entry->part[0] > 23 : total < 1 || total > TIMER_MAX_SECONDS)) {
+        return -1;
+    }
+    return total;
 }
 int timer_left(const Timer *t, unsigned long long now)
 {
@@ -112,7 +187,7 @@ int timer_left(const Timer *t, unsigned long long now)
         return 0;
     }
     ms = t->deadline - now;
-    return ms > 10800000ULL ? 10800 : (int)((ms + 999) / 1000);
+    return ms > TIMER_MAX_SECONDS * 1000ULL ? TIMER_MAX_SECONDS : (int)((ms + 999) / 1000);
 }
 void timer_toggle(Timer *t, unsigned long long now)
 {
@@ -122,7 +197,7 @@ void timer_toggle(Timer *t, unsigned long long now)
         t->deadline = 0;
     } else {
         if (t->state != PAUSED) {
-            t->remaining = t->minutes * 60;
+            t->remaining = t->duration;
         }
         t->deadline = now + (unsigned long long)t->remaining * 1000;
         t->state = RUNNING;
@@ -137,6 +212,86 @@ int timer_tick(Timer *t, unsigned long long now)
         return 1;
     }
     return 0;
+}
+int timer_active(const Timer *t)
+{
+    return t->state == RUNNING || t->state == PAUSED;
+}
+int timer_extend(Timer *t, int seconds, unsigned long long now)
+{
+    if (!timer_active(t) || !timer_left(t, now)) { return 0; }
+    seconds = bounded(seconds, 0, TIMER_MAX_SECONDS - t->duration);
+    t->duration += seconds;
+    t->minutes = (t->duration + 59) / 60;
+    if (t->state == RUNNING) {
+        t->deadline += seconds * 1000ULL;
+    } else {
+        t->remaining += seconds;
+    }
+    return seconds;
+}
+unsigned long long stopwatch_elapsed(const Stopwatch *watch, unsigned long long now)
+{
+    return watch->elapsed + (watch->running && now >= watch->started ? now - watch->started : 0);
+}
+void stopwatch_toggle(Stopwatch *watch, unsigned long long now)
+{
+    if (watch->running) {
+        watch->elapsed = stopwatch_elapsed(watch, now);
+    } else {
+        watch->started = now;
+    }
+    watch->running = !watch->running;
+}
+int side_edge(int edge)
+{
+    return edge == LEFT_EDGE || edge == RIGHT_EDGE;
+}
+static Box along_edge(int pos, int len, int across, int vertical)
+{
+    int cross = ((vertical ? CAPSULE_V_WIDTH : CAPSULE_H_HEIGHT) - across) / 2;
+    Box box = {pos, cross, len, across};
+    if (vertical) { box = (Box){cross, pos, across, len}; }
+    return box;
+}
+CompactLayout compact_layout(int length, int vertical, int bell, unsigned tools, int badge, int cover, int available)
+{
+    CompactLayout layout = {0};
+    const int step = CAPSULE_BUBBLE + CAPSULE_GAP;
+    int slots = !!badge + !!bell + !!cover + !!(tools & 1u) + !!(tools & 2u) + !!(tools & 4u);
+    int pos = 0, i, max_length = vertical ? PANEL_H : PANEL_W;
+    int body = available > 0 ? available - slots * step : bounded(length, 1, max_length - slots * step);
+    body = bounded(body, 1, max_length - slots * step);
+    if (badge) {
+        layout.badge = along_edge(pos, CAPSULE_BUBBLE, CAPSULE_BUBBLE, vertical);
+        pos += step;
+    }
+    if (bell) {
+        layout.bell = along_edge(pos, CAPSULE_BUBBLE, CAPSULE_BUBBLE, vertical);
+        pos += step;
+    }
+    layout.body = along_edge(pos, body, vertical ? CAPSULE_V_WIDTH : CAPSULE_H_HEIGHT, vertical);
+    pos += body;
+    for (i = 0; i < 3; ++i) {
+        if (tools & (1u << i)) {
+            pos += CAPSULE_GAP;
+            layout.tools[i] = along_edge(pos, CAPSULE_BUBBLE, CAPSULE_BUBBLE, vertical);
+            pos += CAPSULE_BUBBLE;
+        }
+    }
+    if (cover) {
+        pos += CAPSULE_GAP;
+        layout.cover = along_edge(pos, CAPSULE_BUBBLE, CAPSULE_BUBBLE, vertical);
+        pos += CAPSULE_BUBBLE;
+    }
+    layout.w = vertical ? CAPSULE_V_WIDTH : pos;
+    layout.h = vertical ? pos : CAPSULE_H_HEIGHT;
+    return layout;
+}
+int slider_percent(int position, int start, int length)
+{
+    if (length <= 0) { return 0; }
+    return (bounded(position - start, 0, length) * 100 + length / 2) / length;
 }
 int cpu_load(unsigned long long i, unsigned long long k, unsigned long long u,
              unsigned long long oi, unsigned long long ok, unsigned long long ou)

@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-Edge Island v0.3.0 提供明确标注为 `UNSIGNED` 的测试版本。本项目尚未获得 SignPath Foundation 批准。正式发布使用 Windows Authenticode 和受信任的时间戳。测试版本不会安装测试根证书，也不会更改 Defender、SmartScreen 或 Windows 执行策略。
+Edge Island 提供明确标注为 `UNSIGNED` 的 EXE 测试版本。Microsoft Store 接受的 MSIX 由 Microsoft Store 签名。本机 MSIX 测试包使用专用测试身份。独立 EXE 的 Authenticode 签名渠道另行管理。
 
 ## 负责人和授权
 

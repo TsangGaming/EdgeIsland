@@ -38,11 +38,13 @@ static const GUID random_iid = {0x905a0fe1, 0xbc53, 0x11df, {0x8c, 0x49, 0, 0x1e
 static const GUID unknown_iid = {0, 0, 0, {0xc0, 0, 0, 0, 0, 0, 0, 0x46}};
 static HWND owner;
 static HANDLE wake_event, worker;
-static volatile LONG stopping;
+static volatile LONG stopping, mixer_visible;
 static CRITICAL_SECTION queue_lock;
-static struct {
-    int command, fraction;
-} commands[16];
+typedef struct {
+    int command, value;
+    unsigned session_id, serial;
+} MediaRequest;
+static MediaRequest commands[16];
 static int queued, dirty;
 typedef struct {
     wchar_t title[256], artist[180];
@@ -154,6 +156,10 @@ static void watch(Subscription *s, Object *source, int slot, Listener *e)
 void media_suspend(int yes)
 {
     InterlockedExchange(&suspended, yes);
+}
+void media_mixer_visible(int yes)
+{
+    InterlockedExchange(&mixer_visible, yes);
 }
 
 static int await_result(Object *op, void *answer)
@@ -338,7 +344,7 @@ static void read_track(Object *session, Media *m, TrackCache *cache, int event)
 }
 static void refresh(Object *session, Media *m, TrackCache *cache, int event)
 {
-    Object *play = NULL, *controls = NULL, *time = NULL, *rate = NULL;
+    Object *play = NULL, *controls = NULL, *time = NULL, *value = NULL;
     int status = 0;
     long long updated = 0;
     m->available = 1;
@@ -348,11 +354,10 @@ static void refresh(Object *session, Media *m, TrackCache *cache, int event)
     if (SUCCEEDED(GET(session, 9, &play)) && play) {
         GET(play, 7, &status);
         m->playing = status == 4;
-        if (SUCCEEDED(GET(play, 10, &rate)) && rate) {
-            GET(rate, 6, &m->rate);
-            drop(rate);
-        }
-        if (m->rate < 0 || m->rate > 16) {
+        m->paused = status == 5;
+        if (SUCCEEDED(GET(play, 10, &value)) && value) { GET(value, 6, &m->rate); }
+        drop(value);
+        if (!(m->rate >= 0 && m->rate <= 16)) {
             m->rate = 1;
         }
         if (SUCCEEDED(GET(play, 6, &controls)) && controls) {
@@ -379,13 +384,13 @@ static void refresh(Object *session, Media *m, TrackCache *cache, int event)
         }
     }
 }
-static void transport(Object *session, int cmd, int frac)
+static int transport(Object *session, int cmd, int frac)
 {
     Object *op = NULL, *play = NULL, *controls = NULL, *time = NULL;
     int status = 0, slot = -1;
     BYTE result = 0;
     if (FAILED(GET(session, 9, &play)) || !play) {
-        return;
+        return 0;
     }
     GET(play, 7, &status);
     GET(play, 6, &controls);
@@ -427,43 +432,52 @@ static void transport(Object *session, int cmd, int frac)
     drop(time);
     drop(controls);
     drop(play);
+    return result != 0;
 }
 static DWORD WINAPI media_loop(void *unused)
 {
     Object *manager = NULL, *selected = NULL;
     TrackCache cache = {0};
     Subscription manager_sub = {0}, list_sub = {0}, play_sub = {0}, track_sub = {0};
+    unsigned session_id = 0;
     HRESULT init = RoInitialize(1);
     (void)unused;
     while (WaitForSingleObject(wake_event, INFINITE) == WAIT_OBJECT_0 && !stopping) {
-        int cmd = -1, frac = 0;
         do {
             Object *session = NULL;
             Media *snapshot;
+            MediaRequest request = {-1, 0, 0, 0};
             HRESULT hr = E_FAIL;
-            int scan_soon = 0, changed, event;
+            int scan_soon = 0, changed, event, cmd;
             EnterCriticalSection(&queue_lock);
             if (queued > 0) {
-                cmd = commands[0].command;
-                frac = commands[0].fraction;
+                request = commands[0];
                 --queued;
                 memmove(commands, commands + 1, queued *sizeof(commands[0]));
             } else if (dirty) {
-                cmd = MEDIA_REFRESH;
+                request.command = MEDIA_REFRESH;
                 dirty = 0;
-            } else {
-                cmd = -1;
             }
             LeaveCriticalSection(&queue_lock);
+            cmd = request.command;
             if (cmd < 0 || stopping) {
                 break;
+            }
+            if (cmd == MEDIA_MIX_LEVEL || cmd == MEDIA_MIX_MUTE) {
+                AudioLevel level = {0};
+                if (selected && request.session_id == session_id) {
+                    audio_mixer_set(request.value, cmd == MEDIA_MIX_MUTE, &level);
+                }
+                PostMessageW(owner, MSG_MIX_VOLUME, request.serial,
+                             MAKELPARAM(level.percent, level.muted | (level.available << 1)));
+                continue;
             }
             if (!manager && SUCCEEDED(init)) {
                 manager = manager_open();
             }
             watch(&manager_sub, manager, 8, &on_session);
             watch(&list_sub, manager, 10, &on_list);
-            if (selected && cmd != MEDIA_REFRESH) { transport(selected, cmd, frac); }
+            if (selected && cmd != MEDIA_REFRESH) { transport(selected, cmd, request.value); }
             if (manager) { hr = choose_session(manager, selected, &session, &scan_soon); }
             if (FAILED(hr)) {
                 unwatch(&manager_sub);
@@ -482,8 +496,17 @@ static DWORD WINAPI media_loop(void *unused)
                 snapshot->events_ok = manager_sub.source && list_sub.source && (!session || (play_sub.source && track_sub.source));
                 snapshot->needs_retry = scan_soon || !snapshot->events_ok;
                 snapshot->cover_changed = snapshot->session_changed = changed;
+                snapshot->session_id = session_id + (unsigned)changed;
                 if (session) {
                     refresh(session, snapshot, &cache, event);
+                    if (mixer_visible) {
+                        wchar_t source[384] = L"";
+                        read_string(session, 6, source, COUNT(source));
+                        audio_mixer_read(source, &snapshot->mixer);
+                    }
+                }
+                if (!session || !mixer_visible) {
+                    audio_mixer_close();
                 }
                 if (stopping || !PostMessageW(owner, MSG_MEDIA, 0, (LPARAM)snapshot)) {
                     if (snapshot->cover) {
@@ -492,6 +515,7 @@ static DWORD WINAPI media_loop(void *unused)
                     HeapFree(GetProcessHeap(), 0, snapshot);
                     ZeroMemory(&cache, sizeof cache);
                 } else {
+                    session_id += (unsigned)changed;
                     drop(selected);
                     selected = session;
                     session = NULL;
@@ -506,6 +530,7 @@ static DWORD WINAPI media_loop(void *unused)
     unwatch(&manager_sub);
     drop(selected);
     drop(manager);
+    audio_mixer_close();
     if (SUCCEEDED(init)) {
         RoUninitialize();
     }
@@ -525,24 +550,40 @@ int media_start(HWND hwnd)
     }
     return worker != NULL;
 }
-void media_request(int cmd, int frac)
+static int enqueue(MediaRequest request)
 {
+    int cmd = request.command, accepted = 1;
     if (!worker || stopping) {
-        return;
+        return 0;
     }
     EnterCriticalSection(&queue_lock);
     if (cmd == MEDIA_REFRESH && dirty) {
         LeaveCriticalSection(&queue_lock);
-        return;
+        return 1;
     }
     if (cmd == MEDIA_REFRESH) {
         dirty = 1;
+    } else if (cmd == MEDIA_MIX_LEVEL && queued && commands[queued - 1].command == cmd &&
+               commands[queued - 1].session_id == request.session_id) {
+        commands[queued - 1] = request;
     } else if (queued < COUNT(commands)) {
-        commands[queued].command = cmd;
-        commands[queued++].fraction = frac;
+        commands[queued++] = request;
+    } else {
+        accepted = 0;
     }
     LeaveCriticalSection(&queue_lock);
     SetEvent(wake_event);
+    return accepted;
+}
+void media_request(int cmd, int value)
+{
+    MediaRequest request = {cmd, value, 0, 0};
+    enqueue(request);
+}
+int media_mixer_request(int cmd, int value, unsigned session_id, unsigned serial)
+{
+    MediaRequest request = {cmd, value, session_id, serial};
+    return enqueue(request);
 }
 void media_stop(void)
 {

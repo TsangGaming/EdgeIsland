@@ -11,12 +11,13 @@ import resources
 
 ROOT = resources.ROOT
 SOURCES = {
-    "app": ["src/model.c", "src/draw.c", "src/audio.c", "src/media.c", "src/startup.c", "src/language.c", "src/main.c"],
+    "app": ["src/model.c", "src/draw.c", "src/audio.c", "src/media.c", "src/disk.c", "src/startup.c",
+            "src/language.c", "src/clock.c", "src/notices.c", "src/main.c"],
     "uninstall": ["packaging/install.c", "src/startup.c", "src/language.c", "packaging/uninstall.c"],
     "setup": ["packaging/install.c", "packaging/setup.c", "packaging/wizard.c", "src/language.c"],
 }
 SDK_LIBS = ["user32", "gdi32", "msimg32", "kernel32", "gdiplus", "advapi32", "shell32", "shcore",
-            "ole32", "runtimeobject", "comctl32"]
+            "ole32", "runtimeobject", "comctl32", "pdh"]
 
 def msvc_environment():
     if os.name != "nt":
@@ -55,6 +56,14 @@ def tcc_imports(directory):
         definitions.append(str(path))
     return definitions
 
+def compile_tcc(compiler, sdk, target, sources, resource, imports, obj, defines=()):
+    sdk = sdk.resolve()
+    cmd = [str(compiler.resolve()), "-B" + str(sdk), "-nostdinc", "-I" + str(sdk/"include"),
+           "-I" + str(sdk/"win32/include"), "-I" + str(sdk/"win32/include/winapi"), "-DEDGE_FREESTANDING=1",
+           "-nostdlib", "-Wl,-subsystem=gui,-dynamicbase,-high-entropy-va,-nxcompat,-large-address-aware,-e=edge_entry"]
+    cmd += ["-D" + define for define in defines]
+    subprocess.run([*cmd, "-o", str(target), *sources, str(resource), *imports], cwd=obj, check=True)
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stage", choices=["all", "payload", "setup"], default="all")
@@ -82,13 +91,8 @@ def main():
         if args.tcc:
             r = obj / "resources.o"
             r.write_bytes(resources.coff(contents))
-            tc = args.tcc_root.resolve()
-            cmd = [str(args.tcc.resolve()), "-B" + str(tc), "-nostdinc", "-I" + str(tc/"include"),
-                "-I" + str(tc/"win32/include"), "-I" + str(tc/"win32/include/winapi"), "-DEDGE_FREESTANDING=1",
-                "-nostdlib", "-Wl,-subsystem=gui,-dynamicbase,-high-entropy-va,-nxcompat,-large-address-aware,-e=edge_entry"]
-            if args.release_candidate:
-                cmd.append("-DEDGE_SIGNING_CANDIDATE=1")
-            cmd += ["-o", str(target), *files, str(r), *defs]
+            compile_tcc(args.tcc, args.tcc_root, target, files, r, defs, obj,
+                        ["EDGE_SIGNING_CANDIDATE=1"] if args.release_candidate else [])
         else:
             r = obj / "resources.res"
             r.write_bytes(resources.res(contents))
@@ -102,7 +106,7 @@ def main():
             cmd += [*files, "/link", str(r), "/SUBSYSTEM:WINDOWS,10.00", "/MACHINE:X64", "/NXCOMPAT",
                     "/DYNAMICBASE", "/HIGHENTROPYVA", "/GUARD:CF", "/OPT:REF", "/OPT:ICF", "/Brepro",
                     "/INCREMENTAL:NO", "/MANIFEST:NO", "/OUT:" + str(target), *[x + ".lib" for x in SDK_LIBS]]
-        subprocess.run(cmd, cwd=obj, env=env, check=True)
+            subprocess.run(cmd, cwd=obj, env=env, check=True)
         print(f"{target.name}: {target.stat().st_size:,} bytes")
 
 if __name__ == "__main__":

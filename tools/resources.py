@@ -29,11 +29,21 @@ def version_info(kind):
     return block('VS_VERSION_INFO',fixed,[block('StringFileInfo',children=[table],string=True),
           block('VarFileInfo',children=[block('Translation',pack('<HH',0x409,1200))],string=True)])
 
-def wizard_dialog():
+def dialog_resource(title, width, height, controls):
     """Build a standard DLGTEMPLATE and DWORD-aligned DLGITEMTEMPLATE records."""
+    # WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN | DS_CENTER | DS_MODALFRAME | DS_SETFONT
+    template = pack('<IIHhhhhHH', 0x82C808C0, 0, len(controls), 0, 0, width, height, 0, 0)
+    template += wide(title) + pack('<H', 9) + wide('Segoe UI')
+    for identifier, kind, style, rect in controls:
+        template = pad(template) + pack('<IIhhhhH', 0x40000000 | style, 0, *rect, identifier)
+        template += pack('<HH', 0xFFFF, kind) if isinstance(kind, int) else wide(kind)
+        template += wide('') + pack('<H', 0)
+    return template
+
+def wizard_dialog():
     ids = {name: int(value) for name, value in
            re.findall(r'^#define (ID[CD]_SETUP_[A-Z]+) (\d+)$', (ROOT/'packaging/wizard.h').read_text(), re.M)}
-    child, visible, tabstop, border = 0x40000000, 0x10000000, 0x00010000, 0x00800000
+    visible, tabstop, border = 0x10000000, 0x00010000, 0x00800000
     # Built-in window class ordinals for BUTTON, EDIT, STATIC, and COMBOBOX.
     button, edit, static, combo = 0x80, 0x81, 0x82, 0x85
     left_no_prefix, dropdown_list, vscroll = 0x80, 3, 0x00200000
@@ -50,14 +60,7 @@ def wizard_dialog():
         (1, button, visible | tabstop | default_button, (213, 199, 61, 16)),  # IDOK
         (2, button, visible | tabstop, (279, 199, 61, 16)),  # IDCANCEL
     ]
-    # WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN | DS_CENTER | DS_MODALFRAME | DS_SETFONT
-    template = pack('<IIHhhhhHH', 0x82C808C0, 0, len(controls), 0, 0, 354, 225, 0, 0)
-    template += wide('Edge Island Setup') + pack('<H', 9) + wide('Segoe UI')
-    for identifier, kind, style, rect in controls:
-        template = pad(template) + pack('<IIhhhhH', child | style, 0, *rect, identifier)
-        template += pack('<HH', 0xFFFF, kind) if isinstance(kind, int) else wide(kind)
-        template += wide('') + pack('<H', 0)
-    return ids['IDD_SETUP_WIZARD'], template
+    return ids['IDD_SETUP_WIZARD'], dialog_resource('Edge Island Setup', 354, 225, controls)
 
 def items(kind,payload):
     icon=(ROOT/'assets/island.ico').read_bytes()
