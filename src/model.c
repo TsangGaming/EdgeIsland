@@ -100,6 +100,19 @@ Box interpolate_box(Box from, Box to, int amount)
              mix(from.w, to.w, t), mix(from.h, to.h, t)};
     return b;
 }
+int smoothstep(int amount)
+{
+    int t = bounded(amount, 0, 1000);
+    return t * t * (3000 - 2 * t) / 1000000;
+}
+int panel_motion_progress(int amount, int opening)
+{
+    int t = bounded(amount, 0, 1000), left = 1000 - t;
+    int ease_out = 1000 - left * left * left / 1000000;
+    int eased = smoothstep(t);
+    /* Closing eases in and out. Opening adds a little velocity at the start. */
+    return opening ? (ease_out + 3 * eased) / 4 : eased;
+}
 int wave_height(unsigned long long ms, int bar)
 {
     static const unsigned periods[] = {630, 835, 990, 715, 905};

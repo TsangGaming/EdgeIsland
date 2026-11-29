@@ -44,6 +44,8 @@ Anchor nearest_edge(Box work, int x, int y, int w, int h, int margin);
 int inward_distance(int edge, int dx, int dy);
 int drag_gesture(int edge, int dx, int dy, int locked, int can_pull, int force_move);
 Box interpolate_box(Box from, Box to, int amount); /* 0..1000 */
+int smoothstep(int amount); /* 0..1000 */
+int panel_motion_progress(int amount, int opening);
 int wave_height(unsigned long long ms, int bar);
 void timer_select(Timer *timer, int minutes);
 void timer_set_duration(Timer *timer, int seconds);

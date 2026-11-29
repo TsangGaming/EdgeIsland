@@ -210,25 +210,35 @@ try {
     }
     Start-Sleep -Milliseconds 900
     $closed = Read-Width
+    $closedHeight = Read-Height
     if ($null -ne (Startup-Entry)) { throw 'Login startup must default to off' }
     $foreground = [IslandSmoke]::GetForegroundWindow()
     Move-Over
     Wait-Until { (Read-Width) -gt $closed * 1.15 } 'Default hover failed to open the capsule'
-    Start-Sleep -Milliseconds 260
+    Start-Sleep -Milliseconds 380
     $expanded = Read-Width
+    $expandedHeight = Read-Height
     if ([IslandSmoke]::GetForegroundWindow() -ne $foreground) { throw 'Hover stole foreground focus' }
     Move-Over  # Move onto panel content, outside the original capsule.
     Start-Sleep -Milliseconds 250
     if ((Read-Width) -ne $expanded) { throw 'Hover collapsed while the pointer was inside the panel' }
     Move-Outside
+    Wait-Until { (Read-Height) -lt $expandedHeight } 'Leaving the panel did not start closing it'
+    if ((Read-Height) -gt 2 * $closedHeight) {
+        Move-Over  # Re-enter the moving panel below the compact capsule.
+        Wait-Until { (Read-Width) -eq $expanded } 'Hover did not reverse the closing animation'
+        Move-Outside
+    }
     Wait-Until { (Read-Width) -eq $closed } 'Leaving the panel did not collapse it'
     Move-Over
-    Start-Sleep -Milliseconds 35
+    Wait-Until { (Read-Width) -gt $closed } 'The hover animation did not start before pointer exit'
     Move-Outside
     Wait-Until { (Read-Width) -eq $closed } 'Fast pointer exit left a stuck panel'
     Move-Over
     Wait-Until { (Read-Width) -eq $expanded } 'Hover did not reopen'
     Send-Key 27
+    Wait-Until { (Read-Width) -eq $closed } 'Escape did not finish closing the panel'
+    Start-Sleep -Milliseconds 150
     if ((Read-Width) -ne $closed) { throw 'Escape reopened immediately under a stationary pointer' }
     Move-Outside
     Start-Sleep -Milliseconds 100
@@ -319,6 +329,7 @@ try {
     Start-Sleep -Milliseconds 300
     if ((Read-Width) -eq $expanded) { throw 'Relaunch lost the manual interaction setting' }
     Send-Key 13
+    Wait-Until { (Read-Width) -eq $expanded } 'Keyboard did not reopen the capsule after upgrade'
     Click-Panel 160 30
     Click-Panel 148 70
     Click-Panel 300 282
@@ -367,6 +378,7 @@ try {
         Wait-Until { (Read-Width) -eq $verticalWidth } 'Right-edge hover did not close'
     }
     Send-Key 13
+    Wait-Until { (Read-Width) -eq $expanded } 'Right-edge keyboard opening did not settle'
     Click-Panel 272 28
     Click-Panel 345 228  # Save Settings after changing the legacy sound preference.
     if ((Setting 4) -ne 0 -or (Setting 16) -ne 1 -or (Setting 20) -ne 1 -or (Setting 24) -ne 7000 -or

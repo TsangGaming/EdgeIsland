@@ -26,6 +26,9 @@ extern void WINAPI GdiplusShutdown(ULONG_PTR);
 #define TIMER_VOLUME 15
 #define TIMER_COMPACT_FADE 16
 #define COMPACT_FADE_MS 180
+#define MOTION_MIN_MS 100
+#define PANEL_OPEN_MS 340
+#define PANEL_CLOSE_MS 320
 #define VOLUME_DISPLAY_MS 2400
 #define TRAY_MSG (WM_APP+1)
 #define SHOW_MSG (WM_APP+3)
@@ -60,7 +63,7 @@ static int display_count, screen_id, area_ready, tracking, gesture, down_id, mov
 static int shaped_compact;
 static CompactLayout shaped_layout;
 static int layered = 1, render_queued, render_full, resync_after_render;
-static int pointer_inside, pointer_on_widget, pointer_tracked;
+static int pointer_inside, pointer_on_widget, pointer_tracked, hover_opening, hover_closing;
 static int drag_edge, drag_alt, pull_distance, wheel_delta, wave_period, motion_duration;
 static Box pending_frame;
 static unsigned long long last_drag_paint;
@@ -284,6 +287,7 @@ static Box target(int expanded)
                     unit(6), island.locked, island.anchor);
 }
 static void sync_pointer(void);
+static void expand(int yes, int page, int activate);
 static void schedule_frame(int full)
 {
     if (island.hidden) { return; }
@@ -425,13 +429,13 @@ static void layout(int animate)
         int side = compact_vertical();
         int travel = side ? b.w - island.frame.w : b.h - island.frame.h;
         int span = unit(side ? PANEL_W - CAPSULE_V_WIDTH : PANEL_H - CAPSULE_H_HEIGHT);
-        int extra = side ? 45 : 95;
+        int extra = (island.expanded ? PANEL_OPEN_MS : PANEL_CLOSE_MS) - MOTION_MIN_MS;
         if (travel < 0) { travel = -travel; }
         motion_from = island.frame;
         motion_to = b;
         motion_start = animation_ms();
         motion_duration = island.compact_fading && !travel ? COMPACT_FADE_MS :
-                          100 + bounded(MulDiv(travel, extra, span), 0, extra);
+                          MOTION_MIN_MS + bounded(MulDiv(travel, extra, span), 0, extra);
         if (SetTimer(island.hwnd, TIMER_MOTION, 15, NULL)) {
             moving = 1;
             sync_wave_timer();
@@ -439,15 +443,33 @@ static void layout(int animate)
         }
     }
     if (moving) { KillTimer(island.hwnd, TIMER_MOTION); }
-    moving = 0;
+    moving = hover_opening = hover_closing = 0;
     place(b);
     sync_wave_timer();
+}
+static void close_on_pointer_exit(void)
+{
+    pointer_inside = pointer_on_widget = prevent_hide = 0;
+    expand(0, island.page, 0);
+    hover_closing = moving;
+}
+static int hover_left_panel(void)
+{
+    POINT p;
+    if (!hover_opening || pointer_tracked || menu_active || !GetCursorPos(&p)) { return 0; }
+    return p.x < motion_to.x || p.x >= motion_to.x + motion_to.w ||
+           p.y < motion_to.y || p.y >= motion_to.y + motion_to.h;
 }
 static void animate_frame(void)
 {
     unsigned long long dt;
-    int remaining;
+    int progress;
     if (!moving) { return; }
+    /* A leave inside the final panel can happen as its outline changes. */
+    if (hover_left_panel()) {
+        close_on_pointer_exit();
+        return;
+    }
     dt = animation_ms() - motion_start;
     if (dt >= (unsigned)motion_duration) {
         moving = 0;
@@ -455,14 +477,15 @@ static void animate_frame(void)
         place(motion_to);
         if (!same_box(motion_to, target(island.expanded))) { layout(1); }
         if (!moving) {
+            hover_opening = hover_closing = 0;
             sync_wave_timer();
             resync_after_render = 1;
         }
         redraw();
         return;
     }
-    remaining = 1000 - (int)dt * 1000 / motion_duration;
-    place(interpolate_box(motion_from, motion_to, 1000 - remaining * remaining * remaining / 1000000));
+    progress = panel_motion_progress((int)dt * 1000 / motion_duration, island.expanded);
+    place(interpolate_box(motion_from, motion_to, progress));
 }
 static void stop_compact_fade(void)
 {
@@ -789,6 +812,8 @@ static void expand(int yes, int page, int activate)
     if (island.page != page) { discard_transition(); }
     island.clock_entry.active = 0;
     island.expanded = yes;
+    hover_opening = yes && !activate;
+    hover_closing = 0;
     island.page = page;
     island.keyboard = A_NONE;
     island.hover = A_NONE;
@@ -828,16 +853,17 @@ static void pointer_presence(int inside, int hit)
         hit == A_METRIC_OPEN || hit == A_FOCUS_COVER || (hit >= A_TOOL_TIMER && hit <= A_TOOL_STOPWATCH));
     int entered = inside && (!pointer_inside || (pointer_on_widget && !widget));
     int left = !inside && pointer_inside;
-    if (tracking || moving || menu_active || island.hidden) { return; }
+    if (tracking || (moving && !hover_closing) || menu_active || island.hidden) { return; }
     if (left && island.hover_expand && island.expanded && island.clock_entry.active) { return; }
     if (inside && !pointer_tracked) { pointer_tracked = !!TrackMouseEvent(&event); }
     pointer_inside = inside;
     pointer_on_widget = inside && widget;
     if (!island.hover_expand) { return; }
-    if (entered && !widget && !island.expanded) { expand(1, activity_page(), 0); }
+    if (entered && !widget && !island.expanded) {
+        expand(1, hover_closing ? island.page : activity_page(), 0);
+    }
     if (left && island.expanded) {
-        prevent_hide = 0;
-        expand(0, island.page, 0);
+        close_on_pointer_exit();
     }
 }
 static void sync_pointer(void)
@@ -1546,7 +1572,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             drag_slider(x, y, 0);
         } else if (tracking) {
             move_drag(screen_point(hwnd, lp), 0);
-        } else if (!moving) {
+        } else if (!moving || hover_closing) {
             int h = hit_test(x, y);
             pointer_presence(1, h);
             if (!moving && h != island.hover) {

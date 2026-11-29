@@ -1309,7 +1309,9 @@ static int draw_transition(HDC target, int w, int h)
     int cw = px(geometry.w), ch = px(geometry.h), edge = island.locked ? TOP : island.anchor.edge;
     int x_anchor = edge == LEFT_EDGE ? 0 : edge == RIGHT_EDGE ? 2 : 1;
     int y_anchor = edge == TOP ? 0 : edge == BOTTOM ? 2 : 1;
-    int t = bounded(vertical ? (w - cw) * 255 / (pw - cw) : (h - ch) * 255 / (ph - ch), 0, 255);
+    int t = bounded(vertical ? (w - cw) * 1000 / (pw - cw) : (h - ch) * 1000 / (ph - ch), 0, 1000);
+    int pill_alpha = 255 - 255 * smoothstep(t * 1000 / 540) / 1000;
+    int panel_alpha = 255 * smoothstep((t - 90) * 1000 / 600) / 1000;
     RECT client = {0, 0, w, h}, panel = {0, 0, pw, ph}, pill = {0, 0, cw, ch};
     if (!snapshots_ready) {
         if (!reserve(&panel_image, target, pw, ph) || !reserve(&pill_image, target, cw, ch)) { return 0; }
@@ -1319,8 +1321,8 @@ static int draw_transition(HDC target, int w, int h)
     }
     fill_background(frame.dc, &client);
     /* Draw snapshots at their native DPI while the bounding box opens from the dock. */
-    blend_boxes(frame.dc, panel_image.dc, client, panel, x_anchor, y_anchor, bounded(t * 2 - 30, 0, 255));
-    blend_boxes(frame.dc, pill_image.dc, client, pill, x_anchor, y_anchor, bounded(255 - t * 3, 0, 255));
+    blend_boxes(frame.dc, panel_image.dc, client, panel, x_anchor, y_anchor, panel_alpha);
+    blend_boxes(frame.dc, pill_image.dc, client, pill, x_anchor, y_anchor, pill_alpha);
     island.hit_count = 0;
     return 1;
 }
@@ -1394,8 +1396,12 @@ int present_island(const RECT *dirty)
     POINT pos = {b.x, b.y}, origin = {0, 0};
     SIZE size = {b.w, b.h};
     BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-    if (b.w > layer.w || b.h > layer.h) { dirty = NULL; }
-    if (!reserve(&layer, NULL, b.w, b.h) || !render_island(NULL, b.w, b.h, dirty, &changed)) { return 0; }
+    if (!render_island(NULL, b.w, b.h, dirty, &changed)) { return 0; }
+    /* The drawing surface already reserves space for the whole panel during motion. */
+    if (frame.w > layer.w || frame.h > layer.h) {
+        if (!reserve(&layer, NULL, frame.w, frame.h)) { return 0; }
+        changed = area;
+    }
     if (changed.left < 0) { changed.left = 0; }
     if (changed.top < 0) { changed.top = 0; }
     if (changed.right > b.w) { changed.right = b.w; }

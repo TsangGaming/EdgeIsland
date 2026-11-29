@@ -176,6 +176,18 @@ static void gestures_and_motion(void)
     }
     assert(interpolate_box(closed, open, -100).x == closed.x);
     assert(interpolate_box(closed, open, 1200).h == open.h);
+    assert(panel_motion_progress(-1, 1) == 0 && panel_motion_progress(1001, 1) == 1000);
+    assert(panel_motion_progress(45, 1) > 20 && panel_motion_progress(45, 1) < 50);
+    assert(panel_motion_progress(-1, 0) == 0 && panel_motion_progress(1001, 0) == 1000);
+    assert(panel_motion_progress(45, 0) > 0 && panel_motion_progress(45, 0) < 10);
+    assert(panel_motion_progress(500, 0) == 500 && panel_motion_progress(950, 0) > 990);
+    assert(panel_motion_progress(999, 0) < 1000);
+    assert(panel_motion_progress(900, 1) > 970 && panel_motion_progress(999, 1) < 1000);
+    assert(smoothstep(-20) == 0 && smoothstep(500) == 500 && smoothstep(1020) == 1000);
+    for (p = 1; p <= 1000; ++p) {
+        assert(panel_motion_progress(p, 1) >= panel_motion_progress(p - 1, 1));
+        assert(panel_motion_progress(p, 0) >= panel_motion_progress(p - 1, 0));
+    }
     for (i = 0; i < 5; i++) {
         unsigned levels = 0;
         for (k = 0; k < 5000; k += 33) {
@@ -201,6 +213,6 @@ int main(void)
     assert(cpu_load(0, 2, 1, 0, 0, 0) == 100);
     assert(cpu_load(1, 1, 1, 1, 1, 1) == -1);
     assert(cpu_load(10, 2, 1, 0, 0, 0) == -1);
-    puts("Passed clock input, timer transitions, smooth corners, CPU counters, dock layout and animated bars.");
+    puts("Passed clock input, timer transitions, smooth corners, panel easing, dock layout and animated bars.");
     return 0;
 }
