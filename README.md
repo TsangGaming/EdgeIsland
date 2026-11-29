@@ -4,6 +4,8 @@ Windows 11 x64 的桌面灵动岛。鼠标移入胶囊就展开时钟、媒体�
 
 **v0.4.2** 完整展开约 340 毫秒，收起约 320 毫秒。收起时先缓慢移动，再减速贴合胶囊。悬停收起途中将鼠标移回来，面板会从当前尺寸重新展开。 [GitHub 更新、MSIX 安装与商店送审](docs/Store-MSIX-Guide.md)
 
+Microsoft store app link: https://apps.microsoft.com/detail/9P2KJXR0W7SP?hl=en-us&gl=MY&ocid=pdpshare
+
 ## 安装与卸载
 
 1. 在 Windows 11 x64 运行 **EdgeIsland-0.4.2-x64-UNSIGNED-Setup.exe**。欢迎页可选 English 或简体中文，软件会沿用该选择。首次安装默认使用英文。
