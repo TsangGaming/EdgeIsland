@@ -2,11 +2,11 @@
 
 Windows 11 x64 的桌面灵动岛。鼠标移入胶囊就展开时钟、媒体控制、计时器和电脑状态，移出整个面板就收起。默认固定在显示器上方正中，也可沿四边摆放。界面默认使用英文，可切换到简体中文。项目以 MIT License 免费开放源代码。
 
-**v0.7.0** 改进左右边缘的悬停展开和胶囊圆角。音乐暂停时保留封面，倒计时、闹钟和专注可在原位置编辑时间。 [GitHub 更新、MSIX 安装与商店送审](docs/Store-MSIX-Guide.md)
+**v0.4.0** 改进左右边缘的悬停展开和胶囊圆角。音乐暂停时保留封面，倒计时、闹钟和专注可在原位置编辑时间。 [GitHub 更新、MSIX 安装与商店送审](docs/Store-MSIX-Guide.md)
 
 ## 安装与卸载
 
-1. 在 Windows 11 x64 运行 **EdgeIsland-0.7.0-x64-UNSIGNED-Setup.exe**。欢迎页可选 English 或简体中文，软件会沿用该选择。首次安装默认使用英文。
+1. 在 Windows 11 x64 运行 **EdgeIsland-0.4.0-x64-UNSIGNED-Setup.exe**。欢迎页可选 English 或简体中文，软件会沿用该选择。首次安装默认使用英文。
 2. 点击 **Next（下一步）** 查看当前用户的安装位置 **%LOCALAPPDATA%\Programs\EdgeIsland**，再点击 **Install（安装）**。可直接覆盖安装旧版，原有摆放位置、计时器和其他偏好会保留。
 3. 安装完成时可勾选 **Open Edge Island（打开 Edge Island）**，再点击 **Finish（完成）**。也可以从开始菜单打开。
 4. 从 **设置 → 应用 → 已安装的应用 → Edge Island → 卸载** 清理程序和偏好，也可使用 ZIP 中的独立卸载工具。
