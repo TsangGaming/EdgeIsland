@@ -25,6 +25,7 @@ extern void WINAPI GdiplusShutdown(ULONG_PTR);
 #define TIMER_NOTICE_ACCESS 14
 #define TIMER_VOLUME 15
 #define TIMER_COMPACT_FADE 16
+#define HIDDEN_CHECK_MS 1000
 #define COMPACT_FADE_MS 180
 #define MOTION_MIN_MS 100
 #define PANEL_OPEN_MS 340
@@ -34,6 +35,7 @@ extern void WINAPI GdiplusShutdown(ULONG_PTR);
 #define SHOW_MSG (WM_APP+3)
 #define FOREGROUND_MSG (WM_APP+4)
 #define RENDER_MSG (WM_APP+9)
+#define REPAIR_WINDOW_MSG (WM_APP+23)
 #define SETTINGS_VERSION 2
 #define TR(en, zh) ui_text(island.language, en, zh)
 Island island;
@@ -248,11 +250,14 @@ static void monitors(void)
     }
     screen_id = found < 0 ? primary : found;
 }
-static Box work(void)
+static Box box_from_rect(RECT r)
 {
-    RECT r = displays[screen_id].info.base.rcWork;
     Box b = {r.left, r.top, r.right - r.left, r.bottom - r.top};
     return b;
+}
+static Box work(void)
+{
+    return box_from_rect(displays[screen_id].info.base.rcWork);
 }
 static int unit(int x)
 {
@@ -543,7 +548,7 @@ static int stats_period(void)
 static void cadence(void)
 {
     int show_mixer = !island.hidden && island.expanded && island.page == MUSIC;
-    int period = (island.hidden ? 10000 : island.expanded || island.timer.state == RUNNING ||
+    int period = (island.hidden ? HIDDEN_CHECK_MS : island.expanded || island.timer.state == RUNNING ||
                   island.focus_timer.state == RUNNING || island.power_notice ? 1000 :
                   island.eco ? (island.ac == 1 ? 5000 : 10000) : 2500);
     if (mixer_visible != show_mixer) {
@@ -718,41 +723,88 @@ static void foreground(void)
     }
     CloseHandle(process);
 }
+static int fullscreen_on_display(HWND hwnd)
+{
+    const Screen *display = &displays[screen_id];
+    RECT client;
+    POINT start = {0, 0}, end;
+    wchar_t klass[64];
+    LONG_PTR style;
+    int windowed;
+    if (!hwnd || hwnd == island.hwnd || !display->handle || !IsWindowVisible(hwnd) || IsIconic(hwnd) ||
+            MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) != display->handle || !GetClientRect(hwnd, &client)) {
+        return 0;
+    }
+    style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+    windowed = (style & WS_CAPTION) == WS_CAPTION || ((style & WS_MAXIMIZE) && !(style & WS_POPUP));
+    end = (POINT){client.right, client.bottom};
+    if (!ClientToScreen(hwnd, &start) || !ClientToScreen(hwnd, &end) ||
+        !fullscreen_covers_monitor((Box){start.x, start.y, end.x - start.x, end.y - start.y},
+                                   box_from_rect(display->info.base.rcMonitor), windowed)) {
+        return 0;
+    }
+    return GetClassNameW(hwnd, klass, COUNT(klass)) && lstrcmpW(klass, L"Progman") &&
+           lstrcmpW(klass, L"WorkerW") && lstrcmpW(klass, L"Shell_TrayWnd") && lstrcmpW(klass, L"Shell_SecondaryTrayWnd");
+}
+static void show_overlay(void)
+{
+    area_ready = 0;
+    layout(0);
+    redraw();
+    render_layer();
+    ShowWindow(island.hwnd, SW_SHOWNOACTIVATE);
+    SetWindowPos(island.hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    UpdateWindow(island.hwnd);
+}
 static void check_full(void)
 {
-    HWND f = GetForegroundWindow();
-    RECT r, s;
-    wchar_t klass[64];
-    int hide = 0;
-    if (prevent_hide || menu_active) {
-        return;
-    }
-    if (island.hide_full && f && f != island.hwnd && GetWindowRect(f, &r) &&
-            MonitorFromWindow(f, MONITOR_DEFAULTTONEAREST) == displays[screen_id].handle) {
-        GetClassNameW(f, klass, COUNT(klass));
-        s = displays[screen_id].info.base.rcMonitor;
-        hide = lstrcmpW(klass, L"Progman") && lstrcmpW(klass, L"WorkerW") && lstrcmpW(klass, L"Shell_TrayWnd") &&
-               lstrcmpW(klass, L"Shell_SecondaryTrayWnd") &&
-               r.left <= s.left&&r.top <= s.top&&r.right >= s.right&&r.bottom >= s.bottom;
-    }
+    int hide;
+    if (prevent_hide || menu_active) { return; }
+    hide = island.hide_full && fullscreen_on_display(GetForegroundWindow());
     if (hide != island.hidden) {
         island.hidden = hide;
+        media_suspend(hide);
         if (hide) {
             stop_compact_fade();
             if (tracking) { ReleaseCapture(); }
             if (island.hover_expand && pointer_inside) { island.expanded = 0; }
             island.clock_entry.active = 0;
             pointer_inside = pointer_on_widget = pointer_tracked = resync_after_render = 0;
-        }
-        media_suspend(hide);
-        layout(0);
-        ShowWindow(island.hwnd, hide ? SW_HIDE : SW_SHOWNOACTIVATE);
-        cadence();
-        if (!hide) {
+            layout(0);
+            ShowWindow(island.hwnd, SW_HIDE);
+        } else {
+            show_overlay();
             media_request(MEDIA_REFRESH, 0);
-            redraw();
         }
+        cadence();
     }
+}
+static void refresh_display(void)
+{
+    int was_hidden = island.hidden;
+    read_effects();
+    stop_compact_fade();
+    if (tracking) { ReleaseCapture(); }
+    monitors();
+    scale();
+    check_full();
+    if (island.hidden) { layout(0); }
+    else if (!was_hidden) { show_overlay(); }
+}
+static int overlay_needs_repair(void)
+{
+    RECT rect;
+    HWND hwnd = island.hwnd;
+    if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) { return 1; }
+    if (moving || render_queued) { return 0; }
+    return !(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) ||
+           !MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) || !GetWindowRect(hwnd, &rect) ||
+           !same_box(box_from_rect(rect), island.frame);
+}
+static void repair_overlay(void)
+{
+    if (!island.hidden && !tracking && !menu_active && overlay_needs_repair()) { refresh_display(); }
 }
 static void tick(int force)
 {
@@ -878,10 +930,11 @@ static void sync_pointer(void)
 }
 static void reveal(void)
 {
+    int needs_repair = island.hidden || overlay_needs_repair();
     prevent_hide = 1;
     island.hidden = 0;
     media_suspend(0);
-    ShowWindow(island.hwnd, SW_SHOWNORMAL);
+    if (needs_repair) { refresh_display(); }
     expand(1, HOME, 1);
 }
 #ifdef EDGE_STORE_MSIX
@@ -1462,6 +1515,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     POINT p;
     if (taskbar_created && msg == taskbar_created) {
         tray_icon();
+        refresh_display();
         return 0;
     }
     switch (msg) {
@@ -1470,6 +1524,14 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case RENDER_MSG:
         render_layer();
         return 0;
+    case REPAIR_WINDOW_MSG:
+        repair_overlay();
+        return 0;
+    case WM_SHOWWINDOW:
+        if (!wp && island.hwnd == hwnd && !island.hidden) {
+            PostMessageW(hwnd, REPAIR_WINDOW_MSG, 0, 0);
+        }
+        break;
     case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC h = BeginPaint(hwnd, &ps);
@@ -1502,6 +1564,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             preview_drag(pending_frame, 1);
         } else if (wp == TIMER_MAIN) {
             tick(0);
+            repair_overlay();
 #ifdef EDGE_STORE_MSIX
         } else if (wp == TIMER_NOTICE_ACCESS) {
             NoticeFeed *feed = &island.notices;
@@ -1655,15 +1718,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_DISPLAYCHANGE:
     case WM_SETTINGCHANGE:
-        if (island.hwnd) {
-            read_effects();
-            stop_compact_fade();
-            if (tracking) { ReleaseCapture(); }
-            monitors();
-            scale();
-            layout(0);
-            redraw();
-        }
+        if (island.hwnd) { refresh_display(); }
         return 0;
     case WM_DPICHANGED:
         if (!tracking && !moving && area_ready) {
@@ -1671,6 +1726,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         }
         return 0;
     case WM_POWERBROADCAST:
+        if (island.hwnd && wp == PBT_APMRESUMEAUTOMATIC) { refresh_display(); }
         island.now = wall_ms();
         sample_power(1);
         tick(0);
@@ -1914,9 +1970,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR args, int show)
     sample_stats();
     tick(1);
     if (!island.hidden) {
-        render_layer();
-        ShowWindow(island.hwnd, SW_SHOWNOACTIVATE);
-        UpdateWindow(island.hwnd);
+        show_overlay();
         sync_pointer();
     }
     if (island.first) {

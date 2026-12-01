@@ -152,6 +152,17 @@ static void geometry(void)
                     assert(locked.x == r.x + (r.w - w) / 2 && locked.y == r.y + 6);
                 }
 }
+static void fullscreen_visibility(void)
+{
+    Box display = {-1920, 0, 1920, 1080};
+    assert(fullscreen_covers_monitor(display, display, 0));
+    assert(!fullscreen_covers_monitor(display, display, 1));
+    assert(!fullscreen_covers_monitor((Box){-1920, 0, 1920, 1040}, display, 0));
+    assert(!fullscreen_covers_monitor((Box){-1919, 0, 1920, 1080}, display, 0));
+    assert(!fullscreen_covers_monitor((Box){0, 0, 1920, 1080}, display, 0));
+    assert(fullscreen_covers_monitor((Box){-1921, -1, 1922, 1082}, display, 0));
+    assert(!fullscreen_covers_monitor(display, (Box){0, 0, 0, 0}, 0));
+}
 static void gestures_and_motion(void)
 {
     int edge, p, i, k, varied = 0;
@@ -207,6 +218,7 @@ int main(void)
     smooth_corners();
     dock_geometry();
     geometry();
+    fullscreen_visibility();
     gestures_and_motion();
     assert(cpu_load(150, 160, 140, 100, 100, 100) == 50);
     assert(cpu_load(2, 2, 0, 0, 0, 0) == 0);

@@ -36,6 +36,7 @@ public static class IslandSmoke {
     [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr w,uint msg,IntPtr wp,IntPtr lp);
     [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr w,int id);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr w);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr w,int command);
     [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
     private static extern IntPtr SendMessageW(IntPtr w,uint msg,IntPtr size,StringBuilder text);
     public static string ControlText(IntPtr w,int id) {
@@ -213,6 +214,9 @@ try {
     $closedHeight = Read-Height
     if ($null -ne (Startup-Entry)) { throw 'Login startup must default to off' }
     $foreground = [IslandSmoke]::GetForegroundWindow()
+    if (-not [IslandSmoke]::ShowWindow((Find-Island),0)) { throw 'The overlay was not visible before the hide test' }
+    Wait-Until { [IslandSmoke]::IsWindowVisible((Find-Island)) } 'The overlay did not recover from an unexpected hide'
+    if ([IslandSmoke]::GetForegroundWindow() -ne $foreground) { throw 'Restoring the overlay stole focus' }
     Move-Over
     Wait-Until { (Read-Width) -gt $closed * 1.15 } 'Default hover failed to open the capsule'
     Start-Sleep -Milliseconds 380

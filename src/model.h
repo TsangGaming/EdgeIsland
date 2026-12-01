@@ -40,6 +40,7 @@ typedef struct {
 #define PANEL_H 334
 int bounded(int x, int lo, int hi);
 Box anchored(Box work, int w, int h, int margin, int locked, Anchor where);
+int fullscreen_covers_monitor(Box client, Box monitor, int windowed);
 Anchor nearest_edge(Box work, int x, int y, int w, int h, int margin);
 int inward_distance(int edge, int dx, int dy);
 int drag_gesture(int edge, int dx, int dy, int locked, int can_pull, int force_move);

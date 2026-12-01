@@ -199,6 +199,8 @@
     "GetWindowLongPtrW",
     "GetWindowThreadProcessId",
     "InvalidateRect",
+    "IsIconic",
+    "IsWindowVisible",
     "KillTimer",
     "LoadCursorW",
     "LoadIconW",

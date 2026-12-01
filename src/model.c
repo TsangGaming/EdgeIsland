@@ -1,5 +1,12 @@
 #include "model.h"
 
+int fullscreen_covers_monitor(Box client, Box monitor, int windowed)
+{
+    return !windowed && monitor.w > 0 && monitor.h > 0 && client.x <= monitor.x && client.y <= monitor.y &&
+           (long long)client.x + client.w >= (long long)monitor.x + monitor.w &&
+           (long long)client.y + client.h >= (long long)monitor.y + monitor.h;
+}
+
 int bounded(int x, int lo, int hi)
 {
     return x < lo ? lo : x > hi ? hi : x;
