@@ -2,13 +2,13 @@
 
 Windows 11 x64 的桌面灵动岛。鼠标移入胶囊就展开时钟、媒体控制、计时器和电脑状态，移出整个面板就收起。默认固定在显示器上方正中，也可沿四边摆放。界面默认使用英文，可切换到简体中文。项目以 MIT License 免费开放源代码。
 
-**v0.4.3** 改进全屏判断，并在窗口被异常隐藏、系统唤醒或显示器变化后恢复灵动岛。 [GitHub 更新、MSIX 安装与商店送审](docs/Store-MSIX-Guide.md)
+**v0.4.5** 改进全屏判断，并在窗口被异常隐藏、系统唤醒或显示器变化后恢复灵动岛。 [GitHub 更新、MSIX 安装与商店送审](docs/Store-MSIX-Guide.md)
 
 Microsoft store app link: https://apps.microsoft.com/detail/9P2KJXR0W7SP?hl=en-us&gl=MY&ocid=pdpshare
 
 ## 安装与卸载
 
-1. 在 Windows 11 x64 运行 **EdgeIsland-0.4.3-x64-UNSIGNED-Setup.exe**。欢迎页可选 English 或简体中文，软件会沿用该选择。首次安装默认使用英文。
+1. 在 Windows 11 x64 运行 **EdgeIsland-0.4.5-x64-UNSIGNED-Setup.exe**。欢迎页可选 English 或简体中文，软件会沿用该选择。首次安装默认使用英文。
 2. 点击 **Next（下一步）** 查看当前用户的安装位置 **%LOCALAPPDATA%\Programs\EdgeIsland**，再点击 **Install（安装）**。可直接覆盖安装旧版，原有摆放位置、计时器和其他偏好会保留。
 3. 安装完成时可勾选 **Open Edge Island（打开 Edge Island）**，再点击 **Finish（完成）**。也可以从开始菜单打开。
 4. 从 **设置 → 应用 → 已安装的应用 → Edge Island → 卸载** 清理程序和偏好，也可使用 ZIP 中的独立卸载工具。
@@ -34,7 +34,7 @@ Microsoft store app link: https://apps.microsoft.com/detail/9P2KJXR0W7SP?hl=en-u
 | 查看电脑数据 | **Home / 概览** 显示 CPU、RAM、磁盘实时活动率、电源和前台应用使用时长。**Stats / 性能** 还有 CPU 趋势及已用／总物理内存。 |
 | 显示性能圆圈 | 打开 **Settings / 设置 → Stats badge / 性能圆圈**，选择 **CPU、RAM、Disk / 磁盘** 或 **Off / 关闭**。圆圈一次显示一项，默认关闭。横排在左侧，竖排在上方。点击圆圈打开性能页。 |
 | 从胶囊调整音量 | 使用系统音量键后，胶囊显示可点击或拖动的音量条。松手后音量条短暂停留，并淡回当前的活动。胶囊闲置时也可显示供电或电量状态提示。 |
-| 游戏时隐藏 | 默认启用 **全屏时自动隐藏**。仅当非浏览器／媒体播放器／演示应用的前台窗口覆盖当前显示器时隐藏（包括常见无边框全屏游戏）；Chrome、Edge、Firefox、VLC、MPV、PotPlayer 等全屏仍显示。进入隐藏前会短暂确认，退出全屏后立即恢复。需要时可从托盘打开。 |
+| 游戏时隐藏 | 默认启用 **全屏时自动隐藏**，按当前前台窗口与本显示器边界判断。需要时可从托盘打开。 |
 | 登录后自动打开 | **设置 → 登录 Windows 时自动启动**，默认关闭。打开后在当前用户下次登录时启动。可随时关闭，卸载时也会清除这项注册。Windows 自身的“启动应用”设置和管理员策略也会影响是否执行。 |
 | 键盘与退出 | Tab／Shift+Tab 移动焦点，Enter 或空格操作，方向键切换页面。时间轴获得焦点时，左右键跳转。右键胶囊或托盘图标可打开菜单或退出。 |
 

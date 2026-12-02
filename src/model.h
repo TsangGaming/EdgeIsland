@@ -1,6 +1,5 @@
 #ifndef EDGE_MODEL_H
 #define EDGE_MODEL_H
-#include <stddef.h>
 
 enum Edge { TOP, RIGHT_EDGE, BOTTOM, LEFT_EDGE };
 enum TimerState { READY, RUNNING, PAUSED, FINISHED };
@@ -42,7 +41,6 @@ typedef struct {
 int bounded(int x, int lo, int hi);
 Box anchored(Box work, int w, int h, int margin, int locked, Anchor where);
 int fullscreen_covers_monitor(Box client, Box monitor, int windowed);
-int fullscreen_app_exempt(const wchar_t *executable);
 Anchor nearest_edge(Box work, int x, int y, int w, int h, int margin);
 int inward_distance(int edge, int dx, int dy);
 int drag_gesture(int edge, int dx, int dy, int locked, int can_pull, int force_move);

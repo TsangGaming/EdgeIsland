@@ -19,15 +19,15 @@ typedef struct {
 extern int WINAPI GdiplusStartup(ULONG_PTR *, const GdiStart *, void *);
 extern void WINAPI GdiplusShutdown(ULONG_PTR);
 #define TIMER_MAIN 10
+#define TIMER_FULLSCREEN 17
+#define FULLSCREEN_CONFIRM_MS 350
 #define TIMER_MOTION 11
 #define TIMER_WAVE 12
 #define TIMER_DRAG 13
 #define TIMER_NOTICE_ACCESS 14
 #define TIMER_VOLUME 15
 #define TIMER_COMPACT_FADE 16
-#define TIMER_FULLSCREEN 17
-#define HIDDEN_CHECK_MS 500
-#define FULLSCREEN_CONFIRM_MS 350
+#define HIDDEN_CHECK_MS 1000
 #define COMPACT_FADE_MS 180
 #define MOTION_MIN_MS 100
 #define PANEL_OPEN_MS 340
@@ -727,27 +727,6 @@ static void foreground(void)
     }
     CloseHandle(process);
 }
-static int fullscreen_process_exempt(HWND hwnd)
-{
-    DWORD pid = 0, length = 1024;
-    HANDLE process;
-    wchar_t file[1024], *base;
-    int exempt = 0;
-    GetWindowThreadProcessId(hwnd, &pid);
-    /* Fail open: if Windows denies process inspection, do not hide the island. */
-    if (!pid) { return 1; }
-    process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!process) { return 1; }
-    if (QueryFullProcessImageNameW(process, 0, file, &length)) {
-        base = wcsrchr(file, L'\\');
-        base = base ? base + 1 : file;
-        exempt = fullscreen_app_exempt(base);
-    } else {
-        exempt = 1;
-    }
-    CloseHandle(process);
-    return exempt;
-}
 static int fullscreen_on_display(HWND hwnd)
 {
     const Screen *display = &displays[screen_id];
@@ -768,13 +747,8 @@ static int fullscreen_on_display(HWND hwnd)
                                    box_from_rect(display->info.base.rcMonitor), windowed)) {
         return 0;
     }
-    if (!GetClassNameW(hwnd, klass, COUNT(klass)) || !lstrcmpW(klass, L"Progman") ||
-            !lstrcmpW(klass, L"WorkerW") || !lstrcmpW(klass, L"Shell_TrayWnd") ||
-            !lstrcmpW(klass, L"Shell_SecondaryTrayWnd")) {
-        return 0;
-    }
-    /* Browser F11, browser video and known media/presentation apps are not games. */
-    return !fullscreen_process_exempt(hwnd);
+    return GetClassNameW(hwnd, klass, COUNT(klass)) && lstrcmpW(klass, L"Progman") &&
+           lstrcmpW(klass, L"WorkerW") && lstrcmpW(klass, L"Shell_TrayWnd") && lstrcmpW(klass, L"Shell_SecondaryTrayWnd");
 }
 static void show_overlay(void)
 {
@@ -792,18 +766,33 @@ static void check_full(void)
     HWND foreground = GetForegroundWindow();
     int hide;
     unsigned long long now = GetTickCount64();
-    if (prevent_hide || menu_active) {
-        KillTimer(island.hwnd, TIMER_FULLSCREEN);
+
+    /*
+     * Recovery guard: if the fullscreen window that originally hid the
+     * overlay has been destroyed or lost foreground ownership, reveal the
+     * overlay first. The confirmation timer below can then evaluate the
+     * replacement foreground window independently.
+     */
+    if (island.hidden && (!fullscreen_candidate ||
+                          !IsWindow(fullscreen_candidate) ||
+                          foreground != fullscreen_candidate)) {
+        island.hidden = 0;
+        media_suspend(0);
+        show_overlay();
+        media_request(MEDIA_REFRESH, 0);
         fullscreen_candidate = NULL;
         fullscreen_candidate_since = 0;
-        return;
     }
-    hide = island.hide_full && fullscreen_on_display(foreground);
+
+    hide = !prevent_hide && !menu_active &&
+           island.hide_full && fullscreen_on_display(foreground);
+
     if (hide && !island.hidden) {
         if (fullscreen_candidate != foreground) {
             fullscreen_candidate = foreground;
             fullscreen_candidate_since = now;
             SetTimer(island.hwnd, TIMER_FULLSCREEN, FULLSCREEN_CONFIRM_MS, NULL);
+            cadence();
             return;
         }
         if (now - fullscreen_candidate_since < FULLSCREEN_CONFIRM_MS) {
@@ -815,10 +804,12 @@ static void check_full(void)
         fullscreen_candidate = NULL;
         fullscreen_candidate_since = 0;
     }
+
     if (hide != island.hidden) {
         island.hidden = hide;
         media_suspend(hide);
         if (hide) {
+            fullscreen_candidate = foreground;
             stop_compact_fade();
             if (tracking) { ReleaseCapture(); }
             if (island.hover_expand && pointer_inside) { island.expanded = 0; }
@@ -1943,11 +1934,11 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_DESTROY:
         KillTimer(hwnd, TIMER_MAIN);
+        KillTimer(hwnd, TIMER_FULLSCREEN);
         KillTimer(hwnd, TIMER_MOTION);
         KillTimer(hwnd, TIMER_WAVE);
         KillTimer(hwnd, TIMER_VOLUME);
         KillTimer(hwnd, TIMER_COMPACT_FADE);
-        KillTimer(hwnd, TIMER_FULLSCREEN);
         cancel_drag_frame();
 #ifdef EDGE_STORE_MSIX
         KillTimer(hwnd, TIMER_NOTICE_ACCESS);
