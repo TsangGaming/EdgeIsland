@@ -22,7 +22,7 @@ NS = {'f': 'http://schemas.microsoft.com/appx/manifest/foundation/windows10',
       'uap3': 'http://schemas.microsoft.com/appx/manifest/uap/windows10/3',
       'uap7': 'http://schemas.microsoft.com/appx/manifest/uap/windows10/7',
       'desktop': 'http://schemas.microsoft.com/appx/manifest/desktop/windows10'}
-IDENTITY = 'EdgeIsland'
+IDENTITY = 'TsangGaming.EdgeIsland'
 PUBLISHER = 'CN=519D7D56-0B43-4900-B8E9-3537D891A7FF'
 TEST_IDENTITY = IDENTITY + '.LocalTest'
 TEST_PUBLISHER = 'CN=Edge Island Local Test, OID.2.25.311729368913984317654407730594956997722=1'

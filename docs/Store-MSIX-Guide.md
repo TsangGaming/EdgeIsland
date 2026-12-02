@@ -7,7 +7,7 @@
 3. 在 **Store listing / 商店列表** 填写新版说明。若原简介仍列出播放器的循环、随机或 YouTube Music 连接，在这份提交里更新相应文字。
 4. 回到 **App overview / 应用概览**，点击 **Submit for certification / 提交认证**。通过认证并发布后，已安装的商店用户可从 Microsoft Store 获取更新。
 
-包版本为 `0.4.5.0`，应高于这个商品已发布的对应版本。包身份为 `EdgeIsland`，Publisher 为 `CN=519D7D56-0B43-4900-B8E9-3537D891A7FF`。Microsoft Store 负责签名。 [Microsoft Store 官方更新步骤](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/publish-update-to-your-app-on-store)
+包版本为 `0.4.5.0`，应高于这个商品已发布的对应版本。包身份为 `TsangGaming.EdgeIsland`，Publisher 为 `CN=519D7D56-0B43-4900-B8E9-3537D891A7FF`。Microsoft Store 负责签名。 [Microsoft Store 官方更新步骤](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/publish-update-to-your-app-on-store)
 
 商店版使用完整信任桌面应用和系统媒体权限。用户可在设置中主动启用 Windows 通知，由系统请求通知中心访问授权。 [商店隐私说明](PRIVACY-STORE.md)
 
