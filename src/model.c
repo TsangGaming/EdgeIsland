@@ -6,6 +6,37 @@ int fullscreen_covers_monitor(Box client, Box monitor, int windowed)
            (long long)client.x + client.w >= (long long)monitor.x + monitor.w &&
            (long long)client.y + client.h >= (long long)monitor.y + monitor.h;
 }
+static wchar_t fold_ascii(wchar_t c)
+{
+    return c >= L'A' && c <= L'Z' ? c + (L'a' - L'A') : c;
+}
+static int same_executable(const wchar_t *a, const wchar_t *b)
+{
+    if (!a || !b) { return 0; }
+    while (*a && *b && fold_ascii(*a) == fold_ascii(*b)) { ++a; ++b; }
+    return !*a && !*b;
+}
+int fullscreen_app_exempt(const wchar_t *executable)
+{
+    static const wchar_t *const exempt[] = {
+        /* Browsers: F11 and browser-hosted video must not trigger game hiding. */
+        L"chrome.exe", L"msedge.exe", L"firefox.exe", L"brave.exe", L"opera.exe",
+        L"vivaldi.exe", L"chromium.exe", L"waterfox.exe", L"floorp.exe", L"librewolf.exe",
+        L"zen.exe", L"arc.exe", L"iexplore.exe",
+        /* Common video and media players. */
+        L"vlc.exe", L"mpv.exe", L"mpvnet.exe", L"potplayer.exe", L"potplayermini64.exe",
+        L"mpc-hc.exe", L"mpc-hc64.exe", L"mpc-be.exe", L"mpc-be64.exe", L"wmplayer.exe",
+        L"video.ui.exe", L"microsoft.media.player.exe", L"kodi.exe", L"plex.exe",
+        L"jellyfinmediaplayer.exe",
+        /* Presentation and meeting apps commonly use full-screen layouts. */
+        L"powerpnt.exe", L"teams.exe", L"ms-teams.exe", L"zoom.exe", L"obs64.exe"
+    };
+    unsigned i;
+    for (i = 0; i < sizeof exempt / sizeof exempt[0]; ++i) {
+        if (same_executable(executable, exempt[i])) { return 1; }
+    }
+    return 0;
+}
 
 int bounded(int x, int lo, int hi)
 {

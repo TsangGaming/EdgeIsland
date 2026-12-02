@@ -162,6 +162,15 @@ static void fullscreen_visibility(void)
     assert(!fullscreen_covers_monitor((Box){0, 0, 1920, 1080}, display, 0));
     assert(fullscreen_covers_monitor((Box){-1921, -1, 1922, 1082}, display, 0));
     assert(!fullscreen_covers_monitor(display, (Box){0, 0, 0, 0}, 0));
+    /* Browser and media full-screen windows remain visible; other full-screen apps can hide. */
+    assert(fullscreen_app_exempt(L"chrome.exe"));
+    assert(fullscreen_app_exempt(L"MSEDGE.EXE"));
+    assert(fullscreen_app_exempt(L"firefox.exe"));
+    assert(fullscreen_app_exempt(L"vlc.exe"));
+    assert(fullscreen_app_exempt(L"PotPlayerMini64.exe"));
+    assert(fullscreen_app_exempt(L"POWERPNT.EXE"));
+    assert(!fullscreen_app_exempt(L"game.exe"));
+    assert(!fullscreen_app_exempt(L"unknown-player.exe"));
 }
 static void gestures_and_motion(void)
 {
