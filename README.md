@@ -2,7 +2,7 @@
 
 Windows 11 x64 的桌面灵动岛。鼠标移入胶囊就展开时钟、媒体控制、计时器和电脑状态，移出整个面板就收起。默认固定在显示器上方正中，也可沿四边摆放。界面默认使用英文，可切换到简体中文。项目以 MIT License 免费开放源代码。
 
-**v0.4.5** 改进全屏判断，并在窗口被异常隐藏、系统唤醒或显示器变化后恢复灵动岛。 [GitHub 更新、MSIX 安装与商店送审](docs/Store-MSIX-Guide.md)
+**v0.4.5** 改进全屏判断，并在窗口被其他置顶应用遮挡、异常隐藏、系统唤醒或显示器变化后恢复灵动岛。 [GitHub 更新、MSIX 安装与商店送审](docs/Store-MSIX-Guide.md)
 
 Microsoft store app link: https://apps.microsoft.com/detail/9P2KJXR0W7SP?hl=en-us&gl=MY&ocid=pdpshare
 

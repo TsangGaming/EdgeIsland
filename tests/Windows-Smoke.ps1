@@ -46,6 +46,26 @@ public static class IslandSmoke {
     }
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+    [DllImport("user32.dll")] public static extern bool DestroyWindow(IntPtr w);
+    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr w,uint command);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="CreateWindowExW")]
+    private static extern IntPtr CreateWindowEx(int exStyle,string cls,string title,int style,int x,int y,int width,int height,
+                                                 IntPtr parent,IntPtr menu,IntPtr instance,IntPtr param);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr w,IntPtr after,int x,int y,int width,int height,uint flags);
+    public static IntPtr CreateTopmostCover(IntPtr target) {
+        Rect r = new Rect();
+        if (!GetWindowRect(target,out r)) return IntPtr.Zero;
+        IntPtr cover = CreateWindowEx(0x88,"STATIC","EdgeIsland Z-order smoke test",unchecked((int)0x90000000),
+                                      r.L,r.T,r.R-r.L,r.B-r.T,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero);
+        if (cover != IntPtr.Zero) SetWindowPos(cover,new IntPtr(-1),r.L,r.T,r.R-r.L,r.B-r.T,0x0040);
+        return cover;
+    }
+    public static bool IsAbove(IntPtr upper,IntPtr lower) {
+        IntPtr w = GetWindow(lower,3); // GW_HWNDPREV: windows above 'lower' in Z order.
+        for (int i=0; i<512 && w!=IntPtr.Zero; i++,w=GetWindow(w,3)) if (w==upper) return true;
+        return false;
+    }
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out Point p);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
@@ -210,6 +230,20 @@ try {
         throw
     }
     Start-Sleep -Milliseconds 900
+    # Put a separate topmost window directly over the island, then activate it.
+    # The foreground event should make EdgeIsland reclaim the overlapping Z-order slot
+    # without stealing activation from the other application.
+    $overlayForZOrder = Find-Island
+    $zOrderCover = [IslandSmoke]::CreateTopmostCover($overlayForZOrder)
+    if ($zOrderCover -eq [IntPtr]::Zero) { throw 'Could not create the topmost Z-order test window' }
+    try {
+        if ([IslandSmoke]::IsAbove($overlayForZOrder,$zOrderCover)) { throw 'The Z-order test window did not cover the island' }
+        if (-not [IslandSmoke]::SetForegroundWindow($zOrderCover)) { throw 'Could not activate the Z-order test window' }
+        Wait-Until { [IslandSmoke]::IsAbove($overlayForZOrder,$zOrderCover) } 'The island did not reclaim Z-order above an overlapping topmost app window'
+        if ([IslandSmoke]::GetForegroundWindow() -ne $zOrderCover) { throw 'Repairing Z-order stole foreground activation' }
+    } finally {
+        [void][IslandSmoke]::DestroyWindow($zOrderCover)
+    }
     $closed = Read-Width
     $closedHeight = Read-Height
     if ($null -ne (Startup-Entry)) { throw 'Login startup must default to off' }

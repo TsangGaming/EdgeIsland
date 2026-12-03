@@ -836,19 +836,46 @@ static void refresh_display(void)
     if (island.hidden) { layout(0); }
     else if (!was_hidden) { show_overlay(); }
 }
+static int overlay_covered_by_higher_window(void)
+{
+    RECT overlay, other, overlap;
+    HWND above;
+    DWORD own_pid = GetCurrentProcessId();
+    int scanned = 0;
+    if (!GetWindowRect(island.hwnd, &overlay)) { return 1; }
+    /* WS_EX_TOPMOST keeps the window in the topmost band, but another
+       topmost app window can still be ordered ahead of it. Check every
+       window above us and repair only when one actually overlaps the island. */
+    for (above = GetWindow(island.hwnd, GW_HWNDPREV); above && scanned++ < 512;
+            above = GetWindow(above, GW_HWNDPREV)) {
+        DWORD pid = 0;
+        if (!IsWindowVisible(above) || IsIconic(above)) { continue; }
+        GetWindowThreadProcessId(above, &pid);
+        if (!pid || pid == own_pid) { continue; }
+        if (GetWindowRect(above, &other) && IntersectRect(&overlap, &overlay, &other)) { return 1; }
+    }
+    return 0;
+}
 static int overlay_needs_repair(void)
 {
     RECT rect;
     HWND hwnd = island.hwnd;
     if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) { return 1; }
     if (moving || render_queued) { return 0; }
-    return !(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) ||
-           !MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) || !GetWindowRect(hwnd, &rect) ||
-           !same_box(box_from_rect(rect), island.frame);
+    if (!(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) ||
+            !MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) || !GetWindowRect(hwnd, &rect) ||
+            !same_box(box_from_rect(rect), island.frame)) {
+        return 1;
+    }
+    return overlay_covered_by_higher_window();
 }
 static void repair_overlay(void)
 {
-    if (!island.hidden && !tracking && !menu_active && overlay_needs_repair()) { refresh_display(); }
+    /* Do not raise the island during the short fullscreen confirmation
+       interval; check_full() will hide it if the candidate remains fullscreen. */
+    if (!island.hidden && !tracking && !menu_active && !fullscreen_candidate && overlay_needs_repair()) {
+        refresh_display();
+    }
 }
 static void tick(int force)
 {
@@ -1796,6 +1823,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         }
         foreground();
         check_full();
+        repair_overlay();
         if (island.expanded && island.page == HOME) {
             redraw();
         }
